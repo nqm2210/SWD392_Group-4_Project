@@ -33,7 +33,125 @@ public class StaffServlet extends HttpServlet {
             return;
         }
 
-        if ("updateStaff".equals(req.getParameter("action"))) {
+        String action = req.getParameter("action");
+
+        // 1. CREATE DOCTOR
+        if ("createDoctor".equals(action)) {
+            Integer departmentId = DoctorProfileValidator.positiveInteger(req.getParameter("departmentId"));
+            Map<String, String> errors = DoctorProfileValidator.validateNewDoctor(
+                    req.getParameter("username"), req.getParameter("newPassword"),
+                    req.getParameter("fullName"), req.getParameter("email"), req.getParameter("phone"), req.getParameter("departmentId"),
+                    req.getParameter("specialization"), req.getParameter("academicTitle"), req.getParameter("roomNumber"),
+                    req.getParameter("fee"), req.getParameter("status"));
+            if (!errors.isEmpty()) {
+                req.setAttribute("createDoctorErrors", errors);
+                render(req, res, user);
+                return;
+            }
+            try {
+                dao.createDoctorProfile(req.getParameter("username"), req.getParameter("newPassword"),
+                        req.getParameter("fullName"), req.getParameter("email"), req.getParameter("phone"),
+                        departmentId, req.getParameter("specialization"), req.getParameter("academicTitle"), req.getParameter("roomNumber"),
+                        new BigDecimal(req.getParameter("fee")), req.getParameter("status"), req.getParameter("published") != null, user.id());
+                SessionFlash.put(req.getSession(), "staff.saved", "Đã thêm bác sĩ mới thành công vào database.");
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=staff");
+            } catch (SQLException | NumberFormatException ex) {
+                getServletContext().log("Không thể tạo hồ sơ bác sĩ.", ex);
+                String message = ex.getMessage();
+                if ("STAFF_USERNAME_EXISTS".equals(message)) {
+                    req.setAttribute("formError", "Tên đăng nhập đã được sử dụng.");
+                } else if ("DOCTOR_EMAIL_EXISTS".equals(message)) {
+                    req.setAttribute("formError", "Email đã được sử dụng.");
+                } else {
+                    req.setAttribute("formError", "Không thể thêm bác sĩ vào database: " + ex.getMessage());
+                }
+                render(req, res, user);
+            }
+            return;
+        }
+
+        // 2. DELETE DOCTOR
+        if ("deleteDoctor".equals(action)) {
+            Integer doctorId = DoctorProfileValidator.positiveInteger(req.getParameter("doctorId"));
+            if (doctorId == null) {
+                req.setAttribute("formError", "Mã bác sĩ không hợp lệ.");
+                render(req, res, user);
+                return;
+            }
+            try {
+                boolean deleted = dao.deleteDoctorProfile(doctorId, user.id());
+                if (deleted) {
+                    SessionFlash.put(req.getSession(), "staff.saved", "Đã xóa vĩnh viễn bác sĩ khỏi database.");
+                } else {
+                    SessionFlash.put(req.getSession(), "staff.saved", "Bác sĩ đã có lịch sử khám/lịch trực trong hệ thống nên đã được vô hiệu hóa và ẩn khỏi danh sách thay vì xóa vĩnh viễn.");
+                }
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=staff");
+            } catch (SQLException ex) {
+                getServletContext().log("Không thể xóa bác sĩ.", ex);
+                req.setAttribute("formError", "Không thể xóa bác sĩ: " + ex.getMessage());
+                render(req, res, user);
+            }
+            return;
+        }
+
+        // 3. CREATE STAFF (RECEPTIONIST)
+        if ("createStaff".equals(action)) {
+            Map<String, String> errors = DoctorProfileValidator.validateNewStaffAccount(
+                    req.getParameter("username"), req.getParameter("newPassword"), req.getParameter("fullName"),
+                    req.getParameter("email"), req.getParameter("phone"), req.getParameter("departmentId"));
+            if (!errors.isEmpty()) {
+                req.setAttribute("createStaffErrors", errors);
+                render(req, res, user);
+                return;
+            }
+            try {
+                dao.createStaffAccount(req.getParameter("username"), req.getParameter("newPassword"),
+                        req.getParameter("fullName"), req.getParameter("email"), req.getParameter("phone"),
+                        DoctorProfileValidator.positiveInteger(req.getParameter("departmentId")),
+                        req.getParameter("active") != null, user.id());
+                SessionFlash.put(req.getSession(), "staff.saved", "Đã thêm tài khoản lễ tân thành công vào database.");
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=staff");
+            } catch (SQLException ex) {
+                getServletContext().log("Không thể tạo tài khoản nhân viên.", ex);
+                String message = ex.getMessage();
+                if ("STAFF_USERNAME_EXISTS".equals(message)) {
+                    req.setAttribute("formError", "Tên đăng nhập đã được sử dụng.");
+                } else if ("STAFF_EMAIL_EXISTS".equals(message)) {
+                    req.setAttribute("formError", "Email đã được sử dụng.");
+                } else {
+                    req.setAttribute("formError", "Không thể thêm lễ tân: " + ex.getMessage());
+                }
+                render(req, res, user);
+            }
+            return;
+        }
+
+        // 4. DELETE STAFF
+        if ("deleteStaff".equals(action)) {
+            Integer userId = DoctorProfileValidator.positiveInteger(req.getParameter("userId"));
+            if (userId == null) {
+                req.setAttribute("formError", "Mã nhân viên không hợp lệ.");
+                render(req, res, user);
+                return;
+            }
+            try {
+                boolean deleted = dao.deleteStaffAccount(userId, user.id());
+                if (deleted) {
+                    SessionFlash.put(req.getSession(), "staff.saved", "Đã xóa vĩnh viễn tài khoản lễ tân khỏi database.");
+                } else {
+                    SessionFlash.put(req.getSession(), "staff.saved", "Nhân viên đã có lịch sử trong hệ thống nên đã được khóa tài khoản thay vì xóa vĩnh viễn.");
+                }
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=staff");
+            } catch (SQLException ex) {
+                getServletContext().log("Không thể xóa tài khoản nhân viên.", ex);
+                req.setAttribute("formError", "Không thể xóa tài khoản: " + ex.getMessage());
+                render(req, res, user);
+            }
+            return;
+        }
+
+        // 5. UPDATE STAFF
+        if ("updateStaff".equals(action)) {
             Integer userId = DoctorProfileValidator.positiveInteger(req.getParameter("userId"));
             Map<String, String> errors = DoctorProfileValidator.validateStaffAccount(
                     req.getParameter("username"), req.getParameter("newPassword"), req.getParameter("fullName"),
@@ -71,6 +189,7 @@ public class StaffServlet extends HttpServlet {
             return;
         }
 
+        // 6. UPDATE DOCTOR (DEFAULT)
         Integer parsedDoctorId = DoctorProfileValidator.positiveInteger(req.getParameter("doctorId"));
         int doctorId = parsedDoctorId == null ? 0 : parsedDoctorId;
         Integer departmentId = DoctorProfileValidator.positiveInteger(req.getParameter("departmentId"));

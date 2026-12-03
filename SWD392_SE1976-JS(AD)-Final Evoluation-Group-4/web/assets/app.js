@@ -75,6 +75,18 @@
       help.textContent = error.message || 'Không tải được khung giờ. Vui lòng thử lại.';
     }
   }
+  function updateDoctorFee() {
+    const feeDisplay = document.getElementById('doctor-fee-display');
+    if (!feeDisplay) return;
+    const opt = doctor.options[doctor.selectedIndex];
+    if (opt && opt.dataset && opt.dataset.feeText && opt.value) {
+      feeDisplay.textContent = '💵 Giá khám niêm yết: ' + opt.dataset.feeText + ' (thanh toán khi hoàn tất ca khám)';
+    } else {
+      feeDisplay.textContent = '';
+    }
+  }
+  doctor.addEventListener('change', updateDoctorFee);
+  updateDoctorFee();
   doctor.addEventListener('change', loadSlots);
   date.addEventListener('change', loadSlots);
   shift.addEventListener('change', loadSlots);

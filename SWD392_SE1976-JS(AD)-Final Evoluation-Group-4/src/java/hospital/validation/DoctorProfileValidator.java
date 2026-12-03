@@ -63,6 +63,28 @@ public final class DoctorProfileValidator {
         return errors;
     }
 
+    public static Map<String, String> validateNewDoctor(
+            String username, String password, String fullName, String email,
+            String phone, String departmentId, String specialization,
+            String academicTitle, String roomNumber, String fee, String status) {
+        Map<String, String> errors = validate(username, password, fullName, email, phone, departmentId,
+                specialization, academicTitle, roomNumber, fee, status);
+        if (password == null || password.trim().length() < 6 || password.trim().length() > 72) {
+            errors.put("newPassword", "Mật khẩu khởi tạo bắt buộc từ 6 đến 72 ký tự.");
+        }
+        return errors;
+    }
+
+    public static Map<String, String> validateNewStaffAccount(
+            String username, String password, String fullName,
+            String email, String phone, String departmentId) {
+        Map<String, String> errors = validateStaffAccount(username, password, fullName, email, phone, departmentId);
+        if (password == null || password.trim().length() < 6 || password.trim().length() > 72) {
+            errors.put("newPassword", "Mật khẩu khởi tạo bắt buộc từ 6 đến 72 ký tự.");
+        }
+        return errors;
+    }
+
     private static void validateCredentials(String username, String newPassword, Map<String, String> errors) {
         String safeUsername = username == null ? "" : username.trim();
         if (!safeUsername.matches("^[A-Za-z0-9._-]{3,50}$")) {

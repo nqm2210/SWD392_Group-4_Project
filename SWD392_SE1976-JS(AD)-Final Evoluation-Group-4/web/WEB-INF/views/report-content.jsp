@@ -47,27 +47,21 @@ if(activityRows != null){
     }
 }
 %>
-<p class="muted">Báo cáo tổng hợp và chi tiết từ cơ sở dữ liệu bệnh viện theo khoảng thời gian được chọn.</p>
+<div class="section-heading" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin:0.5rem 0 1rem 0;">
+    <p class="muted" style="margin:0;">Báo cáo tổng hợp và chi tiết được kết xuất trực tiếp từ cơ sở dữ liệu bệnh viện theo thời gian thực.</p>
+    <button class="button button-outline no-print" type="button" onclick="window.print()" style="font-weight:600;display:inline-flex;align-items:center;gap:0.4rem;">🖨️ In / Xuất PDF</button>
+</div>
 <%if(request.getAttribute("loadError")!=null){%><div class="notice notice-error" role="alert"><%=escReport(request.getAttribute("loadError").toString())%></div><%}%>
-
-<form method="get" action="<%=request.getContextPath()%>/reports/<%=revenue?"revenue":"activity"%>" class="form-panel form-grid no-print">
-    <div class="form-field"><label for="report-from">Từ ngày *</label><input type="date" id="report-from" name="fromDate" required value="<%=escReport(fromDate)%>"><%=reportError(errors,"fromDate")%></div>
-    <div class="form-field"><label for="report-to">Đến ngày *</label><input type="date" id="report-to" name="toDate" required value="<%=escReport(toDate)%>"><%=reportError(errors,"toDate")%></div>
-    <div class="form-field" style="display:flex;align-items:flex-end;gap:0.5rem;">
-        <button class="button button-primary" type="submit">Tạo báo cáo</button>
-        <button class="button button-outline" type="button" onclick="window.print()">In / Xuất PDF</button>
-    </div>
-</form>
 
 <%if(revenue){%>
     <div class="stats-strip" style="margin:1rem 0;">
         <div class="stat-box"><strong><%=String.format("%,.0f", totalRevenue)%> ₫</strong><span>Tổng doanh thu thực thu</span></div>
         <div class="stat-box"><strong><%=totalPayments%></strong><span>Tổng lượt giao dịch thanh toán</span></div>
-        <div class="stat-box"><strong><%=fromDate%> – <%=toDate%></strong><span>Kỳ báo cáo</span></div>
+        <div class="stat-box"><strong><%=request.getAttribute("periodLabel")!=null?escReport((String)request.getAttribute("periodLabel")):(fromDate+" – "+toDate)%></strong><span>Kỳ báo cáo</span></div>
     </div>
 
     <h3>1. Báo cáo tổng hợp theo Khoa và Phương thức thanh toán</h3>
-    <%if(revenueRows==null){%><div class="empty-state"><strong>Chưa có báo cáo doanh thu.</strong><p>Chọn khoảng ngày hợp lệ và nhấn "Tạo báo cáo".</p></div><%}
+    <%if(revenueRows==null){%><div class="empty-state"><strong>Chưa có báo cáo doanh thu.</strong><p>Dữ liệu doanh thu sẽ tự động hiển thị theo các giao dịch thực tế.</p></div><%}
     else if(revenueRows.isEmpty()){%><div class="empty-state"><strong>Không có giao dịch thanh toán nào trong khoảng ngày này.</strong></div><%}
     else{%>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Khoa</th><th>Phương thức thanh toán</th><th>Số giao dịch</th><th>Tổng tiền đã thu</th></tr></thead><tbody>
@@ -92,15 +86,12 @@ if(activityRows != null){
         <div class="empty-state"><strong>Không có chi tiết giao dịch trong khoảng ngày này.</strong></div>
     <%}else{%>
     <div class="table-scroll"><table class="data-table"><thead><tr>
-        <th>Thời gian</th><th>Mã biên nhận</th><th>Mã hóa đơn</th><th>Mã lịch</th><th>Bệnh nhân</th><th>Bác sĩ</th><th>Khoa</th><th>Tiền khám</th><th>Tiền DV</th><th>Đã thanh toán</th><th>Phương thức</th>
+        <th>Thời gian</th><th>Bệnh nhân</th><th>Bác sĩ</th><th>Khoa</th><th>Tiền khám</th><th>Tiền DV</th><th>Đã thanh toán</th><th>Phương thức</th>
     </tr></thead><tbody>
     <%for(RevenueDetailRow d:detailedRevenueRows){%>
     <tr>
         <td><%=d.paidAt()==null?"—":d.paidAt().format(dtf)%></td>
-        <td><strong><%=escReport(d.receiptNumber())%></strong></td>
-        <td><%=escReport(d.billNumber())%></td>
-        <td><%=escReport(d.appointmentNumber())%></td>
-        <td><%=escReport(d.patientName())%></td>
+        <td><strong><%=escReport(d.patientName())%></strong></td>
         <td><%=escReport(d.doctorName())%></td>
         <td><%=escReport(d.department())%></td>
         <td><%=d.consultationFee()==null?"0 ₫":String.format("%,.0f",d.consultationFee())+" ₫"%></td>
@@ -121,7 +112,7 @@ if(activityRows != null){
     </div>
 
     <h3>1. Báo cáo tổng hợp số lượng ca khám theo ngày</h3>
-    <%if(activityRows==null){%><div class="empty-state"><strong>Chưa có báo cáo hoạt động.</strong><p>Chọn khoảng ngày hợp lệ và nhấn "Tạo báo cáo".</p></div><%}
+    <%if(activityRows==null){%><div class="empty-state"><strong>Chưa có báo cáo hoạt động.</strong><p>Dữ liệu hoạt động sẽ tự động hiển thị theo các ca khám thực tế.</p></div><%}
     else if(activityRows.isEmpty()){%><div class="empty-state"><strong>Không có lịch hẹn nào trong khoảng ngày này.</strong></div><%}
     else{%>
     <div class="table-scroll"><table class="data-table"><thead><tr>
@@ -159,7 +150,7 @@ if(activityRows != null){
         <div class="empty-state"><strong>Không có ca khám chi tiết trong khoảng ngày này.</strong></div>
     <%}else{%>
     <div class="table-scroll"><table class="data-table"><thead><tr>
-        <th>Ngày khám</th><th>Giờ</th><th>Mã lịch hẹn</th><th>Bệnh nhân</th><th>Số ĐT</th><th>Bác sĩ phụ trách</th><th>Khoa</th><th>Lý do khám</th><th>Trạng thái</th>
+        <th>Ngày khám</th><th>Giờ</th><th>Bệnh nhân</th><th>Số ĐT</th><th>Bác sĩ phụ trách</th><th>Khoa</th><th>Lý do khám</th><th>Trạng thái</th>
     </tr></thead><tbody>
     <%for(ActivityDetailRow d:detailedActivityRows){
         String start = d.startTime() == null ? "—" : d.startTime().toString().substring(0, 5);
@@ -167,8 +158,7 @@ if(activityRows != null){
     <tr>
         <td><%=d.appointmentDate().format(df)%></td>
         <td><%=start%></td>
-        <td><strong><%=escReport(d.appointmentNumber())%></strong></td>
-        <td><%=escReport(d.patientName())%></td>
+        <td><strong><%=escReport(d.patientName())%></strong></td>
         <td><%=escReport(d.phone())%></td>
         <td><%=escReport(d.doctorName())%></td>
         <td><%=escReport(d.department())%></td>

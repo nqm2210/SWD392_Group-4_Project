@@ -36,6 +36,27 @@ public class ServiceServlet extends HttpServlet {
         }
         int serviceId = DoctorProfileValidator.positiveInteger(req.getParameter("serviceId")) == null
                 ? 0 : Integer.parseInt(req.getParameter("serviceId"));
+        if ("delete".equals(req.getParameter("action"))) {
+            if (serviceId <= 0) {
+                req.setAttribute("formError", "Mã dịch vụ cần xóa không hợp lệ.");
+                render(req, res, user);
+                return;
+            }
+            try {
+                boolean permanentlyDeleted = dao.deleteMedicalService(serviceId, user.id());
+                if (permanentlyDeleted) {
+                    SessionFlash.put(req.getSession(), "service.saved", "Đã xóa vĩnh viễn dịch vụ y tế khỏi danh mục.");
+                } else {
+                    SessionFlash.put(req.getSession(), "service.saved", "Dịch vụ đã có chỉ định trong hồ sơ bệnh án nên hệ thống đã chuyển sang trạng thái Ngưng hoạt động.");
+                }
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=services");
+            } catch (SQLException ex) {
+                getServletContext().log("Không thể xóa dịch vụ y tế.", ex);
+                req.setAttribute("formError", "Không thể xóa dịch vụ y tế khỏi database: " + ex.getMessage());
+                render(req, res, user);
+            }
+            return;
+        }
         Map<String, String> errors = MedicalServiceValidator.validate(req.getParameter("serviceCode"),
                 req.getParameter("serviceName"), req.getParameter("departmentId"),
                 req.getParameter("unitPrice"), req.getParameter("description"));

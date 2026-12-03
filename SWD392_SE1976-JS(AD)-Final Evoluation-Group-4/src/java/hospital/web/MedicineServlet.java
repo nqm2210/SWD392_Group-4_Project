@@ -35,6 +35,27 @@ public class MedicineServlet extends HttpServlet {
         }
         Integer id = req.getParameter("medicineId") == null ? null : DoctorProfileValidator.positiveInteger(req.getParameter("medicineId"));
         int medicineId = id == null ? 0 : id;
+        if ("delete".equals(req.getParameter("action"))) {
+            if (medicineId <= 0) {
+                req.setAttribute("formError", "Mã thuốc cần xóa không hợp lệ.");
+                render(req, res, manager);
+                return;
+            }
+            try {
+                boolean permanentlyDeleted = dao.deleteMedicine(medicineId, manager.id());
+                if (permanentlyDeleted) {
+                    SessionFlash.put(req.getSession(), "medicine.saved", "Đã xóa vĩnh viễn thuốc khỏi danh mục.");
+                } else {
+                    SessionFlash.put(req.getSession(), "medicine.saved", "Thuốc đã từng được kê đơn trong hồ sơ bệnh án nên hệ thống đã chuyển sang trạng thái Ngưng hoạt động.");
+                }
+                res.sendRedirect(req.getContextPath() + "/dashboard?page=medicines");
+            } catch (SQLException ex) {
+                getServletContext().log("Không thể xóa thuốc.", ex);
+                req.setAttribute("formError", "Không thể xóa thuốc khỏi database: " + ex.getMessage());
+                render(req, res, manager);
+            }
+            return;
+        }
         Map<String, String> errors = new LinkedHashMap<>(MedicineValidator.validate(req.getParameter("medicineCode"),
                 req.getParameter("medicineName"), req.getParameter("unit"), req.getParameter("unitPrice")));
         if (req.getParameter("medicineId") != null && !"0".equals(req.getParameter("medicineId")) && id == null) {

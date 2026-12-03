@@ -1,0 +1,14 @@
+{
+    "java.project.sourcePaths": [
+        "src/java",
+        "test"
+    ],
+    "java.project.referencedLibraries": [
+        "lib/**/*.jar",
+        "C:/Program Files/Apache Software Foundation/Tomcat 10.1/lib/servlet-api.jar",
+        "C:/Program Files/Apache Software Foundation/Tomcat 10.1/lib/jsp-api.jar",
+        "C:/Users/quang/.m2/repository/com/microsoft/sqlserver/mssql-jdbc/13.6.0.jre11/mssql-jdbc-13.6.0.jre11.jar"
+    ],
+    "java.configuration.updateBuildConfiguration": "automatic"
+}
+

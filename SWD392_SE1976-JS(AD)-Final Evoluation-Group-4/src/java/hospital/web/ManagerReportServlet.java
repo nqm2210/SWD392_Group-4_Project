@@ -20,7 +20,17 @@ public class ManagerReportServlet extends HttpServlet {
 
     @Override protected void doGet(HttpServletRequest req,HttpServletResponse res)throws ServletException,IOException{
         StaffUser user=currentManager(req,res);if(user==null)return;
-        LocalDate today=LocalDate.now();String fromValue=req.getParameter("fromDate")==null?today.toString():req.getParameter("fromDate");String toValue=req.getParameter("toDate")==null?today.toString():req.getParameter("toDate");
+        LocalDate today=LocalDate.now();
+        String fromValue=req.getParameter("fromDate");
+        String toValue=req.getParameter("toDate");
+        boolean hasDateFilter = fromValue != null && !fromValue.isBlank() && toValue != null && !toValue.isBlank();
+        if (!hasDateFilter) {
+            fromValue = today.minusMonths(1).toString();
+            toValue = today.plusMonths(1).toString();
+            req.setAttribute("periodLabel", "Dữ liệu tổng hợp toàn hệ thống");
+        } else {
+            req.setAttribute("periodLabel", fromValue + " – " + toValue);
+        }
         Map<String,String> errors=ReportPeriodValidator.validate(fromValue,toValue);if(!errors.isEmpty())req.setAttribute("formErrors",errors);
         String page="/reports/revenue".equals(req.getServletPath())?"revenue-report":"activity-report";
         req.setAttribute("page",page);req.setAttribute("menus",RoleAccess.menusFor(user.role()));req.setAttribute("menuKeys",RoleAccess.menuKeysFor(user.role()));

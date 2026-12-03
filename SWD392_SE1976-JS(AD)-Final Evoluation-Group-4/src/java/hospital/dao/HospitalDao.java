@@ -370,11 +370,11 @@ public class HospitalDao {
 
     public List<Doctor> findPublicDoctors(String keyword) throws SQLException {
         String search="%"+(keyword==null?"":keyword.trim())+"%";
-        String sql="SELECT d.DoctorId,u.FullName,d.AcademicTitle,d.Specialization,dep.DepartmentName,d.RoomNumber FROM Doctors d JOIN Users u ON u.UserId=d.UserId JOIN Departments dep ON dep.DepartmentId=d.DepartmentId WHERE ISNULL(u.IsActive,0)=1 AND ISNULL(d.IsPublished,0)=1 AND d.Status=N'Available' AND (u.FullName LIKE ? OR d.Specialization LIKE ? OR dep.DepartmentName LIKE ?) ORDER BY u.FullName";
+        String sql="SELECT d.DoctorId,u.FullName,d.AcademicTitle,d.Specialization,dep.DepartmentName,d.RoomNumber,d.ConsultationFee FROM Doctors d JOIN Users u ON u.UserId=d.UserId JOIN Departments dep ON dep.DepartmentId=d.DepartmentId WHERE ISNULL(u.IsActive,0)=1 AND ISNULL(d.IsPublished,0)=1 AND d.Status=N'Available' AND (u.FullName LIKE ? OR d.Specialization LIKE ? OR dep.DepartmentName LIKE ?) ORDER BY u.FullName";
         List<Doctor> results=new ArrayList<>();
         try(Connection c=Database.connect();PreparedStatement s=c.prepareStatement(sql)){
             s.setString(1,search);s.setString(2,search);s.setString(3,search);
-            try(ResultSet r=s.executeQuery()){while(r.next())results.add(new Doctor(r.getInt(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6)));}
+            try(ResultSet r=s.executeQuery()){while(r.next())results.add(new Doctor(r.getInt(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getBigDecimal(7)));}
         }return results;
     }
 
@@ -899,6 +899,292 @@ public class HospitalDao {
                 }
                 c.commit();
             }catch(SQLException|RuntimeException ex){c.rollback();throw ex;}
+        }
+    }
+
+    public void createDoctorProfile(String username,String password,String fullName,String email,String phone,
+            int departmentId,String specialization,String academicTitle,String roomNumber,java.math.BigDecimal fee,
+            String status,boolean published,int managerUserId) throws SQLException {
+        String updatedUsername = username.trim();
+        String passwordHash = hospital.security.PasswordHasher.hash(password.trim());
+        try (Connection c = Database.connect()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Users WITH (UPDLOCK,HOLDLOCK) WHERE Username=?")) {
+                    s.setString(1, updatedUsername);
+                    try (ResultSet r = s.executeQuery()) { if (r.next()) throw new SQLException("STAFF_USERNAME_EXISTS"); }
+                }
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Users WITH (UPDLOCK,HOLDLOCK) WHERE Email=?")) {
+                    s.setString(1, email.trim());
+                    try (ResultSet r = s.executeQuery()) { if (r.next()) throw new SQLException("DOCTOR_EMAIL_EXISTS"); }
+                }
+                int newUserId = 0;
+                String insertUser = "INSERT INTO Users(Username,PasswordHash,FullName,Email,Phone,RoleId,DepartmentId,IsActive,CreatedAt) VALUES(?,?,?,?,?,3,?,1,GETDATE())";
+                try (PreparedStatement s = c.prepareStatement(insertUser, Statement.RETURN_GENERATED_KEYS)) {
+                    s.setString(1, updatedUsername);
+                    s.setString(2, passwordHash);
+                    s.setNString(3, fullName.trim());
+                    s.setString(4, email.trim());
+                    s.setString(5, phone.trim());
+                    s.setInt(6, departmentId);
+                    s.executeUpdate();
+                    try (ResultSet keys = s.getGeneratedKeys()) {
+                        if (keys.next()) newUserId = keys.getInt(1);
+                        else throw new SQLException("Không lấy được mã định danh tài khoản vừa tạo.");
+                    }
+                }
+                int newDoctorId = 0;
+                String insertDoc = "INSERT INTO Doctors(UserId,DepartmentId,Specialization,AcademicTitle,RoomNumber,ConsultationFee,Status,IsPublished) VALUES(?,?,?,?,?,?,?,?)";
+                try (PreparedStatement s = c.prepareStatement(insertDoc, Statement.RETURN_GENERATED_KEYS)) {
+                    s.setInt(1, newUserId);
+                    s.setInt(2, departmentId);
+                    s.setNString(3, specialization.trim());
+                    if (academicTitle == null || academicTitle.isBlank()) s.setNull(4, Types.NVARCHAR);
+                    else s.setNString(4, academicTitle.trim());
+                    s.setString(5, roomNumber.trim());
+                    s.setBigDecimal(6, fee);
+                    s.setNString(7, status);
+                    s.setBoolean(8, published);
+                    s.executeUpdate();
+                    try (ResultSet keys = s.getGeneratedKeys()) {
+                        if (keys.next()) newDoctorId = keys.getInt(1);
+                    }
+                }
+                if (managerUserId > 0) {
+                    try (PreparedStatement s = c.prepareStatement("INSERT INTO SystemLogs(UserId,Action,EntityName,RecordId,Details,Reason) VALUES(?,?,?,?,?,?)")) {
+                        s.setInt(1, managerUserId); s.setString(2, "CREATE"); s.setString(3, "Doctors"); s.setString(4, String.valueOf(newDoctorId));
+                        s.setNString(5, "Created doctor: " + fullName.trim() + " (" + updatedUsername + ") fee=" + fee);
+                        s.setNString(6, "Manager created new doctor");
+                        s.executeUpdate();
+                    }
+                }
+                c.commit();
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    public void createStaffAccount(String username,String password,String fullName,String email,String phone,
+            Integer departmentId,boolean active,int managerUserId) throws SQLException {
+        String updatedUsername = username.trim();
+        String passwordHash = hospital.security.PasswordHasher.hash(password.trim());
+        try (Connection c = Database.connect()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Users WITH (UPDLOCK,HOLDLOCK) WHERE Username=?")) {
+                    s.setString(1, updatedUsername);
+                    try (ResultSet r = s.executeQuery()) { if (r.next()) throw new SQLException("STAFF_USERNAME_EXISTS"); }
+                }
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Users WITH (UPDLOCK,HOLDLOCK) WHERE Email=?")) {
+                    s.setString(1, email.trim());
+                    try (ResultSet r = s.executeQuery()) { if (r.next()) throw new SQLException("STAFF_EMAIL_EXISTS"); }
+                }
+                int newUserId = 0;
+                String insertUser = "INSERT INTO Users(Username,PasswordHash,FullName,Email,Phone,RoleId,DepartmentId,IsActive,CreatedAt) VALUES(?,?,?,?,?,2,?,?,GETDATE())";
+                try (PreparedStatement s = c.prepareStatement(insertUser, Statement.RETURN_GENERATED_KEYS)) {
+                    s.setString(1, updatedUsername);
+                    s.setString(2, passwordHash);
+                    s.setNString(3, fullName.trim());
+                    s.setString(4, email.trim());
+                    s.setString(5, phone.trim());
+                    if (departmentId == null || departmentId <= 0) s.setNull(6, Types.INTEGER); else s.setInt(6, departmentId);
+                    s.setBoolean(7, active);
+                    s.executeUpdate();
+                    try (ResultSet keys = s.getGeneratedKeys()) {
+                        if (keys.next()) newUserId = keys.getInt(1);
+                        else throw new SQLException("Không lấy được mã định danh tài khoản vừa tạo.");
+                    }
+                }
+                if (managerUserId > 0) {
+                    try (PreparedStatement s = c.prepareStatement("INSERT INTO SystemLogs(UserId,Action,EntityName,RecordId,Details,Reason) VALUES(?,?,?,?,?,?)")) {
+                        s.setInt(1, managerUserId); s.setString(2, "CREATE"); s.setString(3, "Users"); s.setString(4, String.valueOf(newUserId));
+                        s.setNString(5, "Created receptionist: " + fullName.trim() + " (" + updatedUsername + ")");
+                        s.setNString(6, "Manager created new staff account");
+                        s.executeUpdate();
+                    }
+                }
+                c.commit();
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    public boolean deleteDoctorProfile(int doctorId, int managerUserId) throws SQLException {
+        try (Connection c = Database.connect()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                int userId = 0;
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Doctors WITH (UPDLOCK,HOLDLOCK) WHERE DoctorId=?")) {
+                    s.setInt(1, doctorId);
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) throw new SQLException("Không tìm thấy bác sĩ cần xóa.");
+                        userId = r.getInt(1);
+                    }
+                }
+                boolean hasHistory = false;
+                String checkUsage = "SELECT 1 WHERE EXISTS(SELECT 1 FROM Appointments WHERE DoctorId=?) OR EXISTS(SELECT 1 FROM Schedules WHERE DoctorId=?) OR EXISTS(SELECT 1 FROM LeaveRequests WHERE UserId=?) OR EXISTS(SELECT 1 FROM MedicalRecords WHERE DoctorId=?)";
+                try (PreparedStatement s = c.prepareStatement(checkUsage)) {
+                    s.setInt(1, doctorId); s.setInt(2, doctorId); s.setInt(3, userId); s.setInt(4, doctorId);
+                    try (ResultSet r = s.executeQuery()) { hasHistory = r.next(); }
+                }
+                if (hasHistory) {
+                    try (PreparedStatement s = c.prepareStatement("UPDATE Doctors SET Status=N'Unavailable', IsPublished=0 WHERE DoctorId=?")) {
+                        s.setInt(1, doctorId); s.executeUpdate();
+                    }
+                    try (PreparedStatement s = c.prepareStatement("UPDATE Users SET IsActive=0 WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DEACTIVATE", "Doctors", doctorId, "Deactivated doctor due to clinical history", "Manager deactivated doctor");
+                    c.commit();
+                    return false;
+                } else {
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM SystemLogs WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM Doctors WHERE DoctorId=?")) {
+                        s.setInt(1, doctorId); s.executeUpdate();
+                    }
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM Users WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DELETE", "Doctors", doctorId, "Permanently deleted doctor without history", "Manager deleted doctor");
+                    c.commit();
+                    return true;
+                }
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    public boolean deleteStaffAccount(int userId, int managerUserId) throws SQLException {
+        try (Connection c = connectionProvider.open()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement s = c.prepareStatement("SELECT UserId FROM Users WITH (UPDLOCK,HOLDLOCK) WHERE UserId=? AND RoleId=2")) {
+                    s.setInt(1, userId);
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) throw new SQLException("STAFF_NOT_FOUND");
+                    }
+                }
+                boolean hasHistory = false;
+                String checkUsage = "SELECT 1 WHERE EXISTS(SELECT 1 FROM LeaveRequests WHERE UserId=? OR ApprovedBy=?)"
+                        + " OR EXISTS(SELECT 1 FROM Payments WHERE ReceivedBy=?)"
+                        + " OR EXISTS(SELECT 1 FROM Schedules WHERE CreatedBy=?)"
+                        + " OR EXISTS(SELECT 1 FROM MedicalServiceResults WHERE PerformedBy=?)";
+                try (PreparedStatement s = c.prepareStatement(checkUsage)) {
+                    s.setInt(1, userId); s.setInt(2, userId); s.setInt(3, userId); s.setInt(4, userId); s.setInt(5, userId);
+                    try (ResultSet r = s.executeQuery()) { hasHistory = r.next(); }
+                }
+                if (hasHistory) {
+                    try (PreparedStatement s = c.prepareStatement("UPDATE Users SET IsActive=0 WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DEACTIVATE", "Users", userId, "Deactivated staff due to existing history", "Manager deactivated staff");
+                    c.commit();
+                    return false;
+                } else {
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM SystemLogs WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM Users WHERE UserId=?")) {
+                        s.setInt(1, userId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DELETE", "Users", userId, "Permanently deleted staff without history", "Manager deleted staff");
+                    c.commit();
+                    return true;
+                }
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    public boolean deleteMedicine(int medicineId, int managerUserId) throws SQLException {
+        try (Connection c = connectionProvider.open()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                String name = "";
+                try (PreparedStatement s = c.prepareStatement("SELECT MedicineName FROM Medicines WITH (UPDLOCK,HOLDLOCK) WHERE MedicineId=?")) {
+                    s.setInt(1, medicineId);
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) throw new SQLException("MEDICINE_NOT_FOUND");
+                        name = r.getString(1);
+                    }
+                }
+                boolean hasHistory = false;
+                String checkUsage = "SELECT 1 WHERE EXISTS(SELECT 1 FROM PrescriptionDetails WHERE MedicineId=?)";
+                try (PreparedStatement s = c.prepareStatement(checkUsage)) {
+                    s.setInt(1, medicineId);
+                    try (ResultSet r = s.executeQuery()) { hasHistory = r.next(); }
+                }
+                if (hasHistory) {
+                    try (PreparedStatement s = c.prepareStatement("UPDATE Medicines SET IsActive=0 WHERE MedicineId=?")) {
+                        s.setInt(1, medicineId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DEACTIVATE", "Medicines", medicineId, "Deactivated medicine due to prescription history: " + name, "Manager deactivated medicine");
+                    c.commit();
+                    return false;
+                } else {
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM Medicines WHERE MedicineId=?")) {
+                        s.setInt(1, medicineId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DELETE", "Medicines", medicineId, "Permanently deleted medicine without prescription history: " + name, "Manager deleted medicine");
+                    c.commit();
+                    return true;
+                }
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    public boolean deleteMedicalService(int serviceId, int managerUserId) throws SQLException {
+        try (Connection c = connectionProvider.open()) {
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            c.setAutoCommit(false);
+            try {
+                String name = "";
+                try (PreparedStatement s = c.prepareStatement("SELECT ServiceName FROM MedicalServices WITH (UPDLOCK,HOLDLOCK) WHERE ServiceId=?")) {
+                    s.setInt(1, serviceId);
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) throw new SQLException("SERVICE_NOT_FOUND");
+                        name = r.getString(1);
+                    }
+                }
+                boolean hasHistory = false;
+                String checkUsage = "SELECT 1 WHERE EXISTS(SELECT 1 FROM MedicalServiceOrders WHERE ServiceId=?)";
+                try (PreparedStatement s = c.prepareStatement(checkUsage)) {
+                    s.setInt(1, serviceId);
+                    try (ResultSet r = s.executeQuery()) { hasHistory = r.next(); }
+                }
+                if (hasHistory) {
+                    try (PreparedStatement s = c.prepareStatement("UPDATE MedicalServices SET IsActive=0 WHERE ServiceId=?")) {
+                        s.setInt(1, serviceId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DEACTIVATE", "MedicalServices", serviceId, "Deactivated service due to order history: " + name, "Manager deactivated service");
+                    c.commit();
+                    return false;
+                } else {
+                    try (PreparedStatement s = c.prepareStatement("DELETE FROM MedicalServices WHERE ServiceId=?")) {
+                        s.setInt(1, serviceId); s.executeUpdate();
+                    }
+                    auditLog(c, managerUserId, "DELETE", "MedicalServices", serviceId, "Permanently deleted service without order history: " + name, "Manager deleted service");
+                    c.commit();
+                    return true;
+                }
+            } catch (SQLException | RuntimeException ex) { c.rollback(); throw ex; }
+        }
+    }
+
+    private void auditLog(Connection c, int userId, String action, String entityName, int recordId, String details, String reason) throws SQLException {
+        if (userId <= 0) return;
+        String sql = "INSERT INTO SystemLogs(UserId,Action,EntityName,RecordId,Details,Reason) VALUES(?,?,?,?,?,?)";
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            s.setInt(1, userId);
+            s.setString(2, action);
+            s.setString(3, entityName);
+            s.setString(4, String.valueOf(recordId));
+            s.setNString(5, details);
+            s.setNString(6, reason);
+            s.executeUpdate();
         }
     }
 

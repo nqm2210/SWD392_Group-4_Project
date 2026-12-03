@@ -70,6 +70,10 @@ public class TestSuite {
         require(DoctorProfileValidator.validateStaffAccount("reception_01","","Lễ tân Demo","reception@example.test","0901234567","").isEmpty(),"Tài khoản lễ tân hợp lệ được phép không gán khoa và giữ mật khẩu");
         require(DoctorProfileValidator.validateStaffAccount("reception_02","new-pass-2026","Lễ tân Quầy 2","reception2@example.test","0901234568","4").isEmpty(),"Tài khoản lễ tân có khoa hợp lệ được chấp nhận");
         require(DoctorProfileValidator.validateStaffAccount("reception_02","","Lễ tân Quầy 2","bad-email","0901234568","0").containsKey("departmentId"),"Khoa không hợp lệ của tài khoản nhân viên phải bị từ chối");
+        require(DoctorProfileValidator.validateNewDoctor("new.doc","123456","Bác sĩ Mới","newdoc@test.com","0912345678","1","Tim mạch","BS.","P101","200000","Available").isEmpty(),"Tạo bác sĩ mới hợp lệ phải được chấp nhận");
+        require(DoctorProfileValidator.validateNewDoctor("new.doc","","Bác sĩ Mới","newdoc@test.com","0912345678","1","Tim mạch","BS.","P101","200000","Available").containsKey("newPassword"),"Tạo bác sĩ mới bắt buộc phải có mật khẩu");
+        require(DoctorProfileValidator.validateNewStaffAccount("new.rec","123456","Lễ tân Mới","newrec@test.com","0912345679","").isEmpty(),"Tạo lễ tân mới hợp lệ phải được chấp nhận");
+        require(DoctorProfileValidator.validateNewStaffAccount("new.rec","","Lễ tân Mới","newrec@test.com","0912345679","").containsKey("newPassword"),"Tạo lễ tân mới bắt buộc phải có mật khẩu");
         require(MedicalServiceValidator.validate("SRV-01","Xét nghiệm máu","1","120000","Mô tả").isEmpty(),"Dịch vụ hợp lệ phải được chấp nhận");
         require(!MedicalServiceValidator.validate("","","0","-1","x".repeat(256)).isEmpty(),"Dịch vụ sai phải bị từ chối");
         require(MedicalServiceValidator.validate("SRV-02","Xét nghiệm","1","10000000000000000","").containsKey("unitPrice"),"DECIMAL(18,2) phải từ chối 17 chữ số phần nguyên");
